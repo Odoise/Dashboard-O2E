@@ -3,668 +3,359 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>O2E Kids • Dashboard Marketplaces</title>
+  <title>O2E Kids • Painel de Performance Marketplaces</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Inter', sans-serif; background-color: #090d16; color: #f1f5f9; }
-    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; }
-    .state-path { transition: fill 0.35s ease, stroke 0.2s ease; cursor: pointer; }
-    .state-path:hover { stroke: #38bdf8; stroke-width: 1.8px; filter: brightness(1.15); }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #0f172a; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
-  </style>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 </head>
-<body class="min-h-screen p-4 md:p-6">
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
 
-  <!-- Tooltip Flutuante do Mapa -->
-  <div id="map-tooltip" class="fixed pointer-events-none z-50 hidden bg-slate-900/95 border border-sky-500/40 text-slate-100 px-3 py-2 rounded-lg shadow-xl text-xs backdrop-blur-sm"></div>
-
-  <!-- Cabeçalho & Filtro Global -->
-  <header class="max-w-[1600px] mx-auto mb-6">
-    <div class="card p-4 md:p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 font-extrabold text-lg">
-          O2E
+  <!-- Cabeçalho -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-xl font-bold tracking-tight text-white">O2E Kids • Performance Marketplaces</h1>
         </div>
-        <div>
-          <div class="flex items-center gap-2.5">
-            <h1 class="text-lg md:text-xl font-bold tracking-tight text-white">Painel de Performance • Marketplaces</h1>
-            <span id="live-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              Tempo Real
-            </span>
-          </div>
-          <p class="text-xs text-slate-400 mt-0.5">Sincronizado automaticamente • <span id="last-sync">Carregando dados...</span></p>
-        </div>
+        <p class="text-xs text-slate-400 mt-0.5">Pedidos válidos em tempo real • Cancelados excluídos do faturamento</p>
       </div>
 
-      <!-- Controles Globais -->
-      <div class="flex flex-wrap items-center gap-2.5">
-        <!-- Alternador Métrica (Qtd x Valor) -->
-        <div class="bg-slate-900 p-1 rounded-lg border border-slate-800 flex items-center text-xs font-medium">
-          <button onclick="setMetricMode('qtd')" id="btn-metric-qtd" class="px-3 py-1.5 rounded-md bg-sky-600 text-white transition">Qtd. Pedidos</button>
-          <button onclick="setMetricMode('valor')" id="btn-metric-valor" class="px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition">Valor (R$)</button>
-        </div>
+      <!-- Filtros -->
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="filter-plataforma" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="TODAS">Todas as Plataformas</option>
+          <option value="Shopee">Shopee</option>
+          <option value="Mercado Livre">Mercado Livre</option>
+        </select>
 
-        <!-- Filtro de Data Global -->
-        <div class="bg-slate-900 p-1 rounded-lg border border-slate-800 flex flex-wrap items-center gap-1 text-xs font-medium" id="global-filter-bar">
-          <button data-period="7d" onclick="setGlobalPeriod('7d')" class="period-btn px-2.5 py-1.5 rounded-md text-slate-400 hover:text-white transition">1 Semana</button>
-          <button data-period="30d" onclick="setGlobalPeriod('30d')" class="period-btn px-2.5 py-1.5 rounded-md bg-slate-800 text-white transition">1 Mês</button>
-          <button data-period="90d" onclick="setGlobalPeriod('90d')" class="period-btn px-2.5 py-1.5 rounded-md text-slate-400 hover:text-white transition">3 Meses</button>
-          <button data-period="all" onclick="setGlobalPeriod('all')" class="period-btn px-2.5 py-1.5 rounded-md text-slate-400 hover:text-white transition">Todo</button>
-          <button data-period="custom" onclick="setGlobalPeriod('custom')" class="period-btn px-2.5 py-1.5 rounded-md text-slate-400 hover:text-white transition">Personalizado</button>
-        </div>
+        <select id="filter-periodo" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="ALL">Todo o Histórico</option>
+          <option value="7">Últimos 7 dias</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+        </select>
 
-        <!-- Inputs Personalizados Globais -->
-        <div id="global-custom-dates" class="hidden items-center gap-1.5 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800 text-xs">
-          <input type="date" id="global-start" onchange="applyGlobalCustomDates()" class="bg-transparent text-slate-200 focus:outline-none">
-          <span class="text-slate-500">até</span>
-          <input type="date" id="global-end" onchange="applyGlobalCustomDates()" class="bg-transparent text-slate-200 focus:outline-none">
-        </div>
+        <button id="btn-refresh" class="bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition cursor-pointer">
+          Atualizar
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Grid Principal -->
-  <main class="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
-    <!-- COLUNA ESQUERDA (Termômetro + Top 10) -->
-    <div class="lg:col-span-5 flex flex-col gap-5">
-
-      <!-- BLOCO 2: TERMÔMETRO DE VENDAS POR PLATAFORMA -->
-      <section class="card p-5">
-        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
-          <div>
-            <h2 class="text-base font-bold text-white flex items-center gap-2">
-              🌡️ Termômetro por Plataforma
-            </h2>
-            <span id="badge-period-platform" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">
-              Período: Últimos 30 dias
-            </span>
-          </div>
-          <!-- Filtro Individual Plataforma -->
-          <div class="flex flex-col items-end gap-1">
-            <select id="filter-platform" onchange="setCardPeriod('platform', this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
-              <option value="7d">1 Semana</option>
-              <option value="30d" selected>1 Mês</option>
-              <option value="90d">3 Meses</option>
-              <option value="all">Todo</option>
-              <option value="custom">Personalizado</option>
-            </select>
-            <div id="custom-platform" class="hidden items-center gap-1 text-[11px]">
-              <input type="date" id="start-platform" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-              <input type="date" id="end-platform" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-            </div>
-          </div>
-        </div>
-
-        <!-- Barra Termômetro Visual -->
-        <div id="thermometer-bar" class="w-full h-5 bg-slate-800 rounded-full overflow-hidden flex my-4 p-0.5 border border-slate-700/70"></div>
-        <div id="thermometer-legend" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
-      </section>
-
-      <!-- BLOCO 1: TOP 10 ARTIGOS MAIS VENDIDOS -->
-      <section class="card p-5 flex-1 flex flex-col">
-        <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
-          <div>
-            <h2 class="text-base font-bold text-white flex items-center gap-2">
-              🏆 Top 10 Artigos Mais Vendidos
-            </h2>
-            <span id="badge-period-top" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">
-              Período: Últimos 30 dias
-            </span>
-          </div>
-          <!-- Filtro Individual Top 10 -->
-          <div class="flex flex-col items-end gap-1">
-            <select id="filter-top" onchange="setCardPeriod('top', this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
-              <option value="7d">1 Semana</option>
-              <option value="30d" selected>1 Mês</option>
-              <option value="90d">3 Meses</option>
-              <option value="all">Todo</option>
-              <option value="custom">Personalizado</option>
-            </select>
-            <div id="custom-top" class="hidden items-center gap-1 text-[11px]">
-              <input type="date" id="start-top" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-              <input type="date" id="end-top" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-            </div>
-          </div>
-        </div>
-
-        <div id="top-products-list" class="space-y-2.5 flex-1"></div>
-
-        <!-- Botão Exibir Mais (+10) -->
-        <button id="btn-toggle-more" onclick="toggleShowMore()" class="hidden mt-4 w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-sky-400 flex items-center justify-center gap-1.5 transition">
-          <span id="toggle-more-text">Exibir mais (+10 que correm por fora)</span>
-          <svg id="toggle-more-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-        </button>
-      </section>
-    </div>
-
-    <!-- COLUNA DIREITA (BLOCO 3: MAPA DO BRASIL + LISTAGEM DE ESTADOS) -->
-    <section class="lg:col-span-7 card p-5 flex flex-col">
-      <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
-        <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            🗺️ Mapa de Calor por Estado (Brasil)
-          </h2>
-          <span id="badge-period-map" class="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">
-            Período: Últimos 30 dias
-          </span>
-        </div>
-
-        <!-- Filtro Individual Mapa -->
-        <div class="flex flex-col items-end gap-1">
-          <select id="filter-map" onchange="setCardPeriod('map', this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
-            <option value="7d">1 Semana</option>
-            <option value="30d" selected>1 Mês</option>
-            <option value="90d">3 Meses</option>
-            <option value="all">Todo</option>
-            <option value="custom">Personalizado</option>
-          </select>
-          <div id="custom-map" class="hidden items-center gap-1 text-[11px]">
-            <input type="date" id="start-map" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-            <input type="date" id="end-map" onchange="renderAll()" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200">
-          </div>
-        </div>
+    <!-- KPIs Principais -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Faturamento Válido</p>
+        <p id="kpi-faturamento" class="text-2xl font-bold text-emerald-400 mt-1">R$ 0,00</p>
+        <p class="text-xs text-slate-500 mt-1">Exclui pedidos cancelados</p>
       </div>
-
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 items-center">
-        <!-- SVG Mapa do Brasil -->
-        <div class="xl:col-span-7 flex flex-col items-center justify-center bg-slate-950/60 rounded-xl border border-slate-800/80 p-3 relative min-h-[420px]">
-          <div id="brazil-map-container" class="w-full h-[400px] flex items-center justify-center">
-            <span class="text-xs text-slate-500">Carregando mapa do Brasil...</span>
-          </div>
-          <!-- Legenda de Intensidade -->
-          <div class="w-full flex items-center justify-between text-[11px] text-slate-400 mt-2 px-2">
-            <div class="flex items-center gap-1.5">
-              <span class="w-3 h-3 rounded-sm bg-white border border-slate-600 inline-block"></span>
-              <span>0 vendas</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <span>Menor</span>
-              <div class="w-24 h-2.5 rounded-full" style="background: linear-gradient(90deg, #bae6fd 0%, #0284c7 50%, #1e3a8a 100%);"></div>
-              <span>Maior volume</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tabela Ranking de Estados ao lado -->
-        <div class="xl:col-span-5 flex flex-col h-full max-h-[460px]">
-          <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider pb-2 border-b border-slate-800 grid grid-cols-12 px-2">
-            <span class="col-span-3">UF</span>
-            <span class="col-span-3 text-right">Pedidos</span>
-            <span class="col-span-4 text-right">Total (R$)</span>
-            <span class="col-span-2 text-right">Share</span>
-          </div>
-          <div id="states-ranking-list" class="divide-y divide-slate-800/70 overflow-y-auto flex-1 pr-1"></div>
-          <div id="states-total-footer" class="mt-2 pt-2.5 border-t border-slate-800 flex justify-between text-xs font-bold text-slate-200 px-2"></div>
-        </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Pedidos Válidos</p>
+        <p id="kpi-pedidos" class="text-2xl font-bold text-white mt-1">0</p>
+        <p class="text-xs text-slate-500 mt-1">Pedidos únicos confirmados</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Peças Vendidas</p>
+        <p id="kpi-pecas" class="text-2xl font-bold text-sky-400 mt-1">0</p>
+        <p class="text-xs text-slate-500 mt-1">Soma total de unidades</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Ticket Médio</p>
+        <p id="kpi-ticket" class="text-2xl font-bold text-amber-400 mt-1">R$ 0,00</p>
+        <p class="text-xs text-slate-500 mt-1">Média por pedido válido</p>
       </div>
     </section>
 
+    <!-- Termômetro de Plataformas + Mapa do Brasil -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">Termômetro de Plataformas</h2>
+          <p class="text-xs text-slate-400 mb-4">Participação em faturamento e pedidos válidos</p>
+        </div>
+        <div id="chart-plataformas" class="w-full h-72"></div>
+      </div>
+
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-base font-semibold text-white">Distribuição Geográfica (UFs)</h2>
+            <p class="text-xs text-slate-400">Volume de vendas por Estado do destinatário</p>
+          </div>
+          <span id="uf-badge" class="text-xs bg-slate-800 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700">0 UFs mapeadas</span>
+        </div>
+        <div id="chart-mapa" class="w-full h-72"></div>
+      </div>
+    </section>
+
+    <!-- Rankings: Top 10 Produtos (Agrupado) + Top 25 SKUs (Detalhado) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Tabela 1: Top 10 Produtos Agrupados -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Top 10 Produtos Mais Vendidos</h2>
+            <p class="text-xs text-slate-400">Agrupado por modelo (soma todas as cores e tamanhos)</p>
+          </div>
+          <button id="toggle-produtos" class="text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 px-3 py-1.5 rounded-lg cursor-pointer transition">
+            Expandir Top 20
+          </button>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                <th class="py-2.5 px-2 w-10">#</th>
+                <th class="py-2.5 px-2">Produto (Agrupado)</th>
+                <th class="py-2.5 px-2 text-right">Qtd</th>
+                <th class="py-2.5 px-2 text-right">Faturamento</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-produtos" class="divide-y divide-slate-800/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tabela 2: Top 25 SKUs Detalhados -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Top 25 SKUs Mais Vendidos</h2>
+            <p class="text-xs text-slate-400">Detalhado por SKU individual (modelo + cor + tamanho)</p>
+          </div>
+          <button id="toggle-skus" class="text-xs bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 px-3 py-1.5 rounded-lg cursor-pointer transition">
+            Expandir +25 (Top 50)
+          </button>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                <th class="py-2.5 px-2 w-10">#</th>
+                <th class="py-2.5 px-2">SKU (Cor / Tamanho)</th>
+                <th class="py-2.5 px-2 text-right">Qtd</th>
+                <th class="py-2.5 px-2 text-right">Faturamento</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-skus" class="divide-y divide-slate-800/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
   </main>
 
   <script>
-    // ==========================================
-    // 1. CONFIGURAÇÃO SUPABASE
-    // ==========================================
     const SUPABASE_URL = 'https://bviyaaodikfebkfekivl.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_Io5TAgBM77mz_7YA4b8mUQ_nEVQdBMQ';
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // Estado da aplicação
-    let allSales = [];
-    let metricMode = 'qtd'; // 'qtd' | 'valor'
-    let showMoreTop = false;
-    let brazilGeoJson = null;
+    let allRows = [];
+    let limitProdutos = 10;
+    let limitSkus = 25;
 
-    const cardPeriods = {
-      platform: '30d',
-      top: '30d',
-      map: '30d'
-    };
+    const chartPlat = echarts.init(document.getElementById('chart-plataformas'));
+    const chartMapa = echarts.init(document.getElementById('chart-mapa'));
 
-    const UF_NAMES = {
-      AC:'Acre', AL:'Alagoas', AP:'Amapá', AM:'Amazonas', BA:'Bahia', CE:'Ceará',
-      DF:'Distrito Federal', ES:'Espírito Santo', GO:'Goiás', MA:'Maranhão',
-      MT:'Mato Grosso', MS:'Mato Grosso do Sul', MG:'Minas Gerais', PA:'Pará',
-      PB:'Paraíba', PR:'Paraná', PE:'Pernambuco', PI:'Piauí', RJ:'Rio de Janeiro',
-      RN:'Rio Grande do Norte', RS:'Rio Grande do Sul', RO:'Rondônia', RR:'Roraima',
-      SC:'Santa Catarina', SP:'São Paulo', SE:'Sergipe', TO:'Tocantins'
-    };
+    const formatBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    const NAME_TO_UF = Object.fromEntries(
-      Object.entries(UF_NAMES).map(([uf, name]) => [normalizeStr(name), uf])
-    );
+    async function fetchAllSales() {
+      let from = 0;
+      const step = 1000;
+      let combined = [];
 
-    function normalizeStr(str) {
-      return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-    }
+      while (true) {
+        const { data, error } = await db
+          .from('vendas_marketplace')
+          .select('*')
+          .neq('status', 'Cancelado')
+          .range(from, from + step - 1);
 
-    // ==========================================
-    // 2. INICIALIZAÇÃO E TEMPO REAL
-    // ==========================================
-    async function init() {
-      await Promise.all([loadBrazilMap(), fetchSales()]);
-
-      // Escuta inserções/atualizações em tempo real no Supabase
-      db.channel('vendas-realtime')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'vendas_marketplace' }, () => {
-          fetchSales();
-        })
-        .subscribe();
-
-      // Atualização automática de segurança a cada 60 segundos
-      setInterval(fetchSales, 60000);
-    }
-
-    async function fetchSales() {
-      const { data, error } = await db
-        .from('vendas_marketplace')
-        .select('*')
-        .order('data_pedido', { ascending: false })
-        .limit(10000);
-
-      if (!error && data) {
-        allSales = data;
-        document.getElementById('last-sync').textContent =
-          `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (${allSales.length} registros)`;
-        renderAll();
-      }
-    }
-
-    // ==========================================
-    // 3. FILTROS DE DATA E MÉTRICA
-    // ==========================================
-    function setMetricMode(mode) {
-      metricMode = mode;
-      document.getElementById('btn-metric-qtd').className = mode === 'qtd'
-        ? 'px-3 py-1.5 rounded-md bg-sky-600 text-white transition'
-        : 'px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition';
-      document.getElementById('btn-metric-valor').className = mode === 'valor'
-        ? 'px-3 py-1.5 rounded-md bg-sky-600 text-white transition'
-        : 'px-3 py-1.5 rounded-md text-slate-400 hover:text-white transition';
-      renderAll();
-    }
-
-    function setGlobalPeriod(period) {
-      document.querySelectorAll('#global-filter-bar .period-btn').forEach(btn => {
-        btn.className = btn.dataset.period === period
-          ? 'period-btn px-2.5 py-1.5 rounded-md bg-slate-800 text-white transition'
-          : 'period-btn px-2.5 py-1.5 rounded-md text-slate-400 hover:text-white transition';
-      });
-
-      const customBox = document.getElementById('global-custom-dates');
-      if (period === 'custom') {
-        customBox.classList.remove('hidden');
-        customBox.classList.add('flex');
-      } else {
-        customBox.classList.add('hidden');
-        customBox.classList.remove('flex');
+        if (error) {
+          console.error('Erro Supabase:', error);
+          break;
+        }
+        if (!data || data.length === 0) break;
+        combined = combined.concat(data);
+        if (data.length < step) break;
+        from += step;
       }
 
-      ['platform', 'top', 'map'].forEach(card => {
-        document.getElementById(`filter-${card}`).value = period;
-        setCardPeriod(card, period, false);
-      });
-
-      renderAll();
+      allRows = combined;
+      renderDashboard();
     }
 
-    function applyGlobalCustomDates() {
-      const s = document.getElementById('global-start').value;
-      const e = document.getElementById('global-end').value;
-      ['platform', 'top', 'map'].forEach(card => {
-        document.getElementById(`start-${card}`).value = s;
-        document.getElementById(`end-${card}`).value = e;
-      });
-      renderAll();
-    }
-
-    function setCardPeriod(card, period, shouldRender = true) {
-      cardPeriods[card] = period;
-      const customDiv = document.getElementById(`custom-${card}`);
-      if (period === 'custom') {
-        customDiv.classList.remove('hidden');
-        customDiv.classList.add('flex');
-      } else {
-        customDiv.classList.add('hidden');
-        customDiv.classList.remove('flex');
-      }
-      if (shouldRender) renderAll();
-    }
-
-    function getFilteredData(card) {
-      const period = cardPeriods[card];
+    function getFilteredRows() {
+      const plat = document.getElementById('filter-plataforma').value;
+      const dias = document.getElementById('filter-periodo').value;
       const now = new Date();
-      let startDate = null;
-      let endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-      let label = 'Todo o período';
 
-      if (period === '7d') {
-        startDate = new Date(now);
-        startDate.setDate(now.getDate() - 7);
-        label = 'Últimos 7 dias';
-      } else if (period === '30d') {
-        startDate = new Date(now);
-        startDate.setDate(now.getDate() - 30);
-        label = 'Últimos 30 dias';
-      } else if (period === '90d') {
-        startDate = new Date(now);
-        startDate.setDate(now.getDate() - 90);
-        label = 'Últimos 3 meses';
-      } else if (period === 'custom') {
-        const sVal = document.getElementById(`start-${card}`).value;
-        const eVal = document.getElementById(`end-${card}`).value;
-        if (sVal) startDate = new Date(sVal + 'T00:00:00');
-        if (eVal) endDate = new Date(eVal + 'T23:59:59');
-        const fmt = d => d ? d.split('-').reverse().join('/') : '...';
-        label = `${fmt(sVal)} até ${fmt(eVal)}`;
-      }
+      return allRows.filter(row => {
+        // Garantia extra contra cancelados
+        const st = String(row.status || '').toUpperCase();
+        if (st.includes('CANCEL') || st.includes('DEVOLV')) return false;
 
-      document.getElementById(`badge-period-${card}`).textContent = `Período: ${label}`;
+        if (plat !== 'TODAS' && row.plataforma !== plat) return false;
 
-      return allSales.filter(row => {
-        if (!row.data_pedido) return false;
-        const dt = new Date(row.data_pedido);
-        if (startDate && dt < startDate) return false;
-        if (period === 'custom' && endDate && dt > endDate) return false;
+        if (dias !== 'ALL' && row.data_pedido) {
+          const dt = new Date(row.data_pedido);
+          const diffDays = (now - dt) / (1000 * 60 * 60 * 24);
+          if (diffDays > Number(dias)) return false;
+        }
         return true;
       });
     }
 
-    function toggleShowMore() {
-      showMoreTop = !showMoreTop;
-      document.getElementById('toggle-more-text').textContent = showMoreTop
-        ? 'Recolher para Top 10'
-        : 'Exibir mais (+10 que correm por fora)';
-      document.getElementById('toggle-more-icon').style.transform = showMoreTop ? 'rotate(180deg)' : 'rotate(0deg)';
-      renderTopProducts();
-    }
+    function renderDashboard() {
+      const rows = getFilteredRows();
 
-    // ==========================================
-    // 4. RENDERIZAÇÃO DOS 3 BLOCOS
-    // ==========================================
-    function renderAll() {
-      renderThermometer();
-      renderTopProducts();
-      renderMapAndStates();
-    }
+      // KPIs
+      let faturamento = 0;
+      let pecas = 0;
+      const pedidosUnicos = new Set();
 
-    // BLOCO 2: Termômetro por Plataforma
-    function renderThermometer() {
-      const data = getFilteredData('platform');
-      const map = {};
+      const platMap = { 'Shopee': { val: 0, pedidos: new Set() }, 'Mercado Livre': { val: 0, pedidos: new Set() }, 'Outros': { val: 0, pedidos: new Set() } };
+      const prodMap = new Map();
+      const skuMap = new Map();
+      const ufMap = new Map();
 
-      data.forEach(r => {
-        const plat = r.plataforma || 'Outros';
-        if (!map[plat]) map[plat] = { pedidos: new Set(), pecas: 0, valor: 0 };
-        map[plat].pedidos.add(r.pedido_id);
-        map[plat].pecas += Number(r.quantidade || 1);
-        map[plat].valor += Number(r.valor_total || 0);
-      });
+      rows.forEach(r => {
+        const baseOrder = String(r.pedido_id || '').split('_')[0];
+        if (baseOrder) pedidosUnicos.add(baseOrder);
 
-      const items = Object.entries(map).map(([name, info]) => ({
-        name,
-        qtdPedidos: info.pedidos.size,
-        valor: info.valor,
-        metricVal: metricMode === 'qtd' ? info.pedidos.size : info.valor
-      })).sort((a, b) => b.metricVal - a.metricVal);
+        const val = Number(r.valor_total || 0);
+        const qtd = Number(r.quantidade || 1);
+        faturamento += val;
+        pecas += qtd;
 
-      const total = items.reduce((acc, i) => acc + i.metricVal, 0);
-      const barEl = document.getElementById('thermometer-bar');
-      const legEl = document.getElementById('thermometer-legend');
+        const pName = platMap[r.plataforma] ? r.plataforma : 'Outros';
+        platMap[pName].val += val;
+        if (baseOrder) platMap[pName].pedidos.add(baseOrder);
 
-      if (total === 0) {
-        barEl.innerHTML = `<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500">Aguardando sincronização automática de pedidos...</div>`;
-        legEl.innerHTML = '';
-        return;
-      }
+        // Agrupamento por Produto
+        const artigo = (r.artigo || r.sku_original || 'OUTROS').trim();
+        const curProd = prodMap.get(artigo) || { nome: artigo, qtd: 0, val: 0 };
+        curProd.qtd += qtd;
+        curProd.val += val;
+        prodMap.set(artigo, curProd);
 
-      const colors = {
-        'Shopee': { bg: 'bg-orange-500', dot: 'bg-orange-500', text: 'text-orange-400' },
-        'Mercado Livre': { bg: 'bg-yellow-400', dot: 'bg-yellow-400', text: 'text-yellow-300' }
-      };
-      const fallbackColors = [
-        { bg: 'bg-sky-500', dot: 'bg-sky-500', text: 'text-sky-400' },
-        { bg: 'bg-emerald-500', dot: 'bg-emerald-500', text: 'text-emerald-400' }
-      ];
+        // Detalhamento por SKU
+        const sku = (r.sku_original || artigo).trim();
+        const curSku = skuMap.get(sku) || { sku, qtd: 0, val: 0 };
+        curSku.qtd += qtd;
+        curSku.val += val;
+        skuMap.set(sku, curSku);
 
-      barEl.innerHTML = items.map((item, idx) => {
-        const pct = (item.metricVal / total) * 100;
-        const c = colors[item.name] || fallbackColors[idx % fallbackColors.length];
-        return `<div style="width:${pct}%" class="${c.bg} h-full first:rounded-l-full last:rounded-r-full transition-all duration-500" title="${item.name}: ${pct.toFixed(1)}%"></div>`;
-      }).join('');
-
-      legEl.innerHTML = items.map((item, idx) => {
-        const pct = ((item.metricVal / total) * 100).toFixed(1);
-        const c = colors[item.name] || fallbackColors[idx % fallbackColors.length];
-        return `
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full ${c.dot}"></span>
-              <div>
-                <div class="text-xs font-semibold text-white">${item.name}</div>
-                <div class="text-[11px] text-slate-400">${item.qtdPedidos} pedidos • ${formatBRL(item.valor)}</div>
-              </div>
-            </div>
-            <span class="text-sm font-extrabold ${c.text}">${pct}%</span>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // BLOCO 1: Top 10 Artigos (+10 Exibir mais)
-    function renderTopProducts() {
-      const data = getFilteredData('top');
-      const map = {};
-
-      data.forEach(r => {
-        const art = r.artigo || 'OUTROS';
-        if (!map[art]) map[art] = { qtd: 0, valor: 0 };
-        map[art].qtd += Number(r.quantidade || 1);
-        map[art].valor += Number(r.valor_total || 0);
-      });
-
-      const ranked = Object.entries(map)
-        .map(([name, info]) => ({
-          name,
-          qtd: info.qtd,
-          valor: info.valor,
-          metricVal: metricMode === 'qtd' ? info.qtd : info.valor
-        }))
-        .sort((a, b) => b.metricVal - a.metricVal);
-
-      const listEl = document.getElementById('top-products-list');
-      const btnMore = document.getElementById('btn-toggle-more');
-
-      if (ranked.length === 0) {
-        listEl.innerHTML = `<div class="text-center py-10 text-xs text-slate-500">Nenhuma venda registrada neste período.</div>`;
-        btnMore.classList.add('hidden');
-        return;
-      }
-
-      if (ranked.length > 10) {
-        btnMore.classList.remove('hidden');
-      } else {
-        btnMore.classList.add('hidden');
-      }
-
-      const limit = showMoreTop ? 20 : 10;
-      const visible = ranked.slice(0, limit);
-      const maxVal = ranked[0].metricVal || 1;
-
-      listEl.innerHTML = visible.map((item, idx) => {
-        const pct = Math.max(4, (item.metricVal / maxVal) * 100);
-        const isExtra = idx >= 10;
-        const rankBadge = idx === 0 ? 'bg-amber-400 text-slate-950'
-          : idx === 1 ? 'bg-slate-300 text-slate-950'
-          : idx === 2 ? 'bg-amber-700 text-white'
-          : isExtra ? 'bg-slate-800/60 text-slate-400 border border-slate-700'
-          : 'bg-slate-800 text-slate-300';
-
-        return `
-          <div class="p-2.5 rounded-lg ${isExtra ? 'bg-slate-900/40 border border-dashed border-slate-800' : 'bg-slate-900/90 border border-slate-800/80'}">
-            <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-5 h-5 rounded flex items-center justify-center text-[11px] font-bold shrink-0 ${rankBadge}">${idx + 1}</span>
-                <span class="font-semibold text-slate-100 truncate" title="${item.name}">${item.name}</span>
-              </div>
-              <div class="text-right shrink-0">
-                <span class="font-bold text-white">${metricMode === 'qtd' ? item.qtd + ' un.' : formatBRL(item.valor)}</span>
-                <span class="text-[11px] text-slate-400 ml-1.5">(${metricMode === 'qtd' ? formatBRL(item.valor) : item.qtd + ' un.'})</span>
-              </div>
-            </div>
-            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-              <div style="width:${pct}%" class="h-full ${isExtra ? 'bg-slate-500' : 'bg-sky-500'} rounded-full transition-all duration-500"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // BLOCO 3: Mapa do Brasil + Ranking de Estados
-    async function loadBrazilMap() {
-      try {
-        const res = await fetch('https://cdn.jsdelivr.net/npm/br-atlas@1.0.0/br/states.json');
-        const topo = await res.json();
-        const objectKey = Object.keys(topo.objects)[0];
-        brazilGeoJson = topojson.feature(topo, topo.objects[objectKey]);
-        drawBrazilSvg();
-      } catch (e) {
-        document.getElementById('brazil-map-container').innerHTML =
-          `<span class="text-xs text-rose-400">Não foi possível carregar o mapa vetorial.</span>`;
-      }
-    }
-
-    function drawBrazilSvg() {
-      if (!brazilGeoJson) return;
-      const container = document.getElementById('brazil-map-container');
-      container.innerHTML = '';
-
-      const width = 460;
-      const height = 400;
-      const projection = d3.geoMercator().fitSize([width, height], brazilGeoJson);
-      const pathGen = d3.geoPath().projection(projection);
-
-      const svg = d3.select(container)
-        .append('svg')
-        .attr('viewBox', `0 0 ${width} ${height}`)
-        .attr('class', 'w-full h-full max-h-[400px]');
-
-      svg.selectAll('path')
-        .data(brazilGeoJson.features)
-        .enter()
-        .append('path')
-        .attr('d', pathGen)
-        .attr('id', d => {
-          const rawName = d.properties?.name || d.properties?.nome || d.id || '';
-          const uf = rawName.length === 2 ? rawName.toUpperCase() : (NAME_TO_UF[normalizeStr(rawName)] || '');
-          return `uf-${uf}`;
-        })
-        .attr('class', 'state-path')
-        .attr('fill', '#ffffff')
-        .attr('stroke', '#334155')
-        .attr('stroke-width', 0.8);
-    }
-
-    function renderMapAndStates() {
-      const data = getFilteredData('map');
-      const stateStats = {};
-
-      data.forEach(r => {
-        const uf = (r.estado || '').toUpperCase().trim();
-        if (!UF_NAMES[uf]) return;
-        if (!stateStats[uf]) stateStats[uf] = { pedidos: new Set(), valor: 0 };
-        stateStats[uf].pedidos.add(r.pedido_id);
-        stateStats[uf].valor += Number(r.valor_total || 0);
-      });
-
-      const ranking = Object.entries(stateStats)
-        .map(([uf, info]) => ({
-          uf,
-          nome: UF_NAMES[uf],
-          qtdPedidos: info.pedidos.size,
-          valor: info.valor,
-          metricVal: metricMode === 'qtd' ? info.pedidos.size : info.valor
-        }))
-        .sort((a, b) => b.metricVal - a.metricVal);
-
-      const totalMetric = ranking.reduce((acc, s) => acc + s.metricVal, 0);
-      const totalPedidos = ranking.reduce((acc, s) => acc + s.qtdPedidos, 0);
-      const totalValor = ranking.reduce((acc, s) => acc + s.valor, 0);
-      const maxMetric = ranking.length > 0 ? ranking[0].metricVal : 0;
-
-      const tooltip = document.getElementById('map-tooltip');
-
-      Object.keys(UF_NAMES).forEach(uf => {
-        const pathEl = document.getElementById(`uf-${uf}`);
-        if (!pathEl) return;
-        const st = ranking.find(r => r.uf === uf);
-
-        if (!st || st.metricVal === 0) {
-          pathEl.setAttribute('fill', '#ffffff');
-        } else {
-          const ratio = 0.25 + 0.75 * (st.metricVal / maxMetric);
-          pathEl.setAttribute('fill', d3.interpolateBlues(ratio));
+        // UF
+        const uf = String(r.estado || '').trim().toUpperCase();
+        if (uf.length === 2) {
+          ufMap.set(uf, (ufMap.get(uf) || 0) + qtd);
         }
-
-        pathEl.onmousemove = (e) => {
-          const share = totalMetric > 0 && st ? ((st.metricVal / totalMetric) * 100).toFixed(1) : '0.0';
-          tooltip.innerHTML = `
-            <div class="font-bold text-sky-300">${UF_NAMES[uf]} (${uf})</div>
-            <div class="mt-1">Pedidos: <strong class="text-white">${st ? st.qtdPedidos : 0}</strong></div>
-            <div>Total: <strong class="text-white">${formatBRL(st ? st.valor : 0)}</strong></div>
-            <div>Representação: <strong class="text-emerald-400">${share}%</strong></div>
-          `;
-          tooltip.style.left = `${e.clientX + 14}px`;
-          tooltip.style.top = `${e.clientY + 14}px`;
-          tooltip.classList.remove('hidden');
-        };
-
-        pathEl.onmouseleave = () => tooltip.classList.add('hidden');
       });
 
-      const listEl = document.getElementById('states-ranking-list');
-      const footerEl = document.getElementById('states-total-footer');
+      const totalPedidos = pedidosUnicos.size;
+      document.getElementById('kpi-faturamento').textContent = formatBRL(faturamento);
+      document.getElementById('kpi-pedidos').textContent = totalPedidos.toLocaleString('pt-BR');
+      document.getElementById('kpi-pecas').textContent = pecas.toLocaleString('pt-BR');
+      document.getElementById('kpi-ticket').textContent = formatBRL(totalPedidos > 0 ? faturamento / totalPedidos : 0);
 
-      if (ranking.length === 0) {
-        listEl.innerHTML = `<div class="py-12 text-center text-xs text-slate-500">Nenhum estado com vendas neste período.</div>`;
-        footerEl.innerHTML = `<span>Total: 0 pedidos</span><span>R$ 0,00</span>`;
-        return;
-      }
+      // Gráfico Plataformas
+      chartPlat.setOption({
+        tooltip: { trigger: 'item', formatter: (p) => `${p.name}<br/><b>${formatBRL(p.value)}</b> (${p.percent}%)` },
+        legend: { bottom: 0, textStyle: { color: '#cbd5e1' } },
+        color: ['#f97316', '#eab308', '#38bdf8'],
+        series: [{
+          type: 'pie',
+          radius: ['48%', '74%'],
+          avoidLabelOverlap: true,
+          label: { show: false },
+          data: [
+            { name: 'Shopee', value: Math.round(platMap['Shopee'].val * 100) / 100 },
+            { name: 'Mercado Livre', value: Math.round(platMap['Mercado Livre'].val * 100) / 100 },
+            ...(platMap['Outros'].val > 0 ? [{ name: 'Outros', value: Math.round(platMap['Outros'].val * 100) / 100 }] : [])
+          ]
+        }]
+      });
 
-      listEl.innerHTML = ranking.map((st, idx) => {
-        const share = totalMetric > 0 ? ((st.metricVal / totalMetric) * 100).toFixed(1) : '0.0';
-        return `
-          <div class="grid grid-cols-12 items-center py-2 px-2 text-xs hover:bg-slate-900/70 rounded transition">
-            <div class="col-span-3 flex items-center gap-1.5 font-bold text-white">
-              <span class="text-[10px] text-slate-500 w-4">${idx + 1}.</span>
-              <span>${st.uf}</span>
-            </div>
-            <div class="col-span-3 text-right font-semibold text-slate-200">${st.qtdPedidos}</div>
-            <div class="col-span-4 text-right text-slate-300">${formatBRL(st.valor)}</div>
-            <div class="col-span-2 text-right font-bold text-sky-400">${share}%</div>
-          </div>
-        `;
-      }).join('');
+      // Gráfico de Barras por UF (funciona 100% offline/online sem depender de GeoJSON externo)
+      const ufSorted = Array.from(ufMap.entries()).sort((a, b) => b[1] - a[1]);
+      document.getElementById('uf-badge').textContent = `${ufSorted.length} UFs mapeadas`;
 
-      footerEl.innerHTML = `
-        <span>Total: ${totalPedidos} pedidos</span>
-        <span>${formatBRL(totalValor)} (100%)</span>
-      `;
+      chartMapa.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 40, right: 20, top: 20, bottom: 30 },
+        xAxis: {
+          type: 'category',
+          data: ufSorted.map(u => u[0]),
+          axisLabel: { color: '#94a3b8' },
+          axisLine: { lineStyle: { color: '#334155' } }
+        },
+        yAxis: {
+          type: 'value',
+          axisLabel: { color: '#94a3b8' },
+          splitLine: { lineStyle: { color: '#1e293b' } }
+        },
+        series: [{
+          name: 'Peças',
+          type: 'bar',
+          data: ufSorted.map(u => u[1]),
+          itemStyle: { color: '#38bdf8', borderRadius: [4, 4, 0, 0] }
+        }]
+      });
+
+      // Tabela 1: Top Produtos Agrupados
+      const topProdutos = Array.from(prodMap.values())
+        .sort((a, b) => b.qtd - a.qtd)
+        .slice(0, limitProdutos);
+
+      document.getElementById('tbody-produtos').innerHTML = topProdutos.map((p, i) => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2.5 px-2 font-bold text-slate-400">${i + 1}º</td>
+          <td class="py-2.5 px-2 font-medium text-slate-100">${p.nome}</td>
+          <td class="py-2.5 px-2 text-right font-semibold text-sky-400">${p.qtd}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-400">${formatBRL(p.val)}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="4" class="py-6 text-center text-slate-500">Nenhum produto encontrado</td></tr>`;
+
+      // Tabela 2: Top SKUs Detalhados
+      const topSkus = Array.from(skuMap.values())
+        .sort((a, b) => b.qtd - a.qtd)
+        .slice(0, limitSkus);
+
+      document.getElementById('tbody-skus').innerHTML = topSkus.map((s, i) => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-2.5 px-2 font-bold text-slate-400">${i + 1}º</td>
+          <td class="py-2.5 px-2 font-mono text-xs text-slate-200">${s.sku}</td>
+          <td class="py-2.5 px-2 text-right font-semibold text-sky-400">${s.qtd}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-400">${formatBRL(s.val)}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="4" class="py-6 text-center text-slate-500">Nenhum SKU encontrado</td></tr>`;
     }
 
-    function formatBRL(val) {
-      return Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    }
+    document.getElementById('toggle-produtos').addEventListener('click', (e) => {
+      limitProdutos = limitProdutos === 10 ? 20 : 10;
+      e.target.textContent = limitProdutos === 10 ? 'Expandir Top 20' : 'Recolher Top 10';
+      renderDashboard();
+    });
 
-    init();
+    document.getElementById('toggle-skus').addEventListener('click', (e) => {
+      limitSkus = limitSkus === 25 ? 50 : 25;
+      e.target.textContent = limitSkus === 25 ? 'Expandir +25 (Top 50)' : 'Recolher Top 25';
+      renderDashboard();
+    });
+
+    document.getElementById('filter-plataforma').addEventListener('change', renderDashboard);
+    document.getElementById('filter-periodo').addEventListener('change', renderDashboard);
+    document.getElementById('btn-refresh').addEventListener('click', fetchAllSales);
+    window.addEventListener('resize', () => { chartPlat.resize(); chartMapa.resize(); });
+
+    fetchAllSales();
   </script>
 </body>
 </html>
