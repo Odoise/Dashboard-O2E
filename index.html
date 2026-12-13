@@ -115,7 +115,7 @@
 <div class="flex items-center justify-between mb-4">
 <div>
 <h2 class="text-base font-semibold text-white">Top 10 Produtos Mais Vendidos</h2>
-<p class="text-xs text-slate-400">Agrupado por modelo • pedidos completos</p>
+<p class="text-xs text-slate-400">Agrupado pelo nome padrão do produto (todas as cores e tamanhos) • pedidos completos</p>
 </div>
 <button id="toggle-produtos" class="text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 px-3 py-1.5 rounded-lg cursor-pointer">Expandir Top 20</button>
 </div>
@@ -167,12 +167,15 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let vendas = [];
 let devolucoes = [];
+let nomesProduto = new Map();
 let limitProdutos = 10;
 let limitSkus = 25;
 
 const brl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl0 = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const chaveModelo = (sku) => String(sku || '').toUpperCase().replace(/[-_ ]?\d{1,2}$/, '');
+const nomeProduto = (sku, artigo) => nomesProduto.get(chaveModelo(sku)) || artigo || sku;
 const pedidoDe = (r) => String(r.pedido_id || '').split('_')[0];
 
 const ESTAGIOS = [
@@ -199,6 +202,8 @@ async function carregar() {
   document.getElementById('atualizado').textContent = 'carregando...';
   try {
     vendas = await fetchAll('vendas_estagio', 'pedido_id,plataforma,sku_original,artigo,quantidade,valor_total,estagio,estado,data_pedido');
+    try { nomesProduto = new Map((await fetchAll('produto_nomes', 'codigo,nome')).map((x) => [x.codigo, x.nome])); }
+    catch (e) { nomesProduto = new Map(); console.warn('produto_nomes', e); }
     try { devolucoes = await fetchAll('devolucoes', 'chave,pedido_plataforma,plataforma,artigo,sku_original,quantidade,valor_reembolso,status_devolucao,data_devolucao'); }
     catch (e) { devolucoes = []; console.warn('devolucoes', e); }
     document.getElementById('atualizado').textContent = 'atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -292,11 +297,11 @@ function render() {
   renderMeses(peds, d);
 
   // Rankings: só linhas de pedidos Completos
-  const vc = v.filter((r) => r.estagio === 'Completo');
+  const vc = v.filter((r) => r.estagio === 'Completo' && String(r.sku_original).toUpperCase() !== 'PARA PROCESSAR');
   const prodMap = new Map(), skuMap = new Map();
   vc.forEach((r) => {
     const q = Number(r.quantidade) || 0, val = Number(r.valor_total) || 0;
-    const pn = r.artigo || r.sku_original;
+    const pn = nomeProduto(r.sku_original, r.artigo);
     const a = prodMap.get(pn) || { nome: pn, qtd: 0, val: 0 }; a.qtd += q; a.val += val; prodMap.set(pn, a);
     const b = skuMap.get(r.sku_original) || { sku: r.sku_original, qtd: 0, val: 0 }; b.qtd += q; b.val += val; skuMap.set(r.sku_original, b);
   });
